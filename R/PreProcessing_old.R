@@ -40,9 +40,6 @@ prep.csv <- function(envrmt = .GlobalEnv$envrmt,
                      save_output = TRUE,
                      ...){
 
-# Checkup for empty columns in the data, which creates a warning.
-# ---> Still not done
-
 # --------------------------------------------------------------------------- #
 # Method == "proc"
   if (method == "proc"){
@@ -56,55 +53,69 @@ prep.csv <- function(envrmt = .GlobalEnv$envrmt,
       all_files_in_distribution,
       value = TRUE
     )
-    number_of_csvs <- length(csv_paths)
+    processed_csvs <- 0
 
-    for (i in 1:number_of_csvs){
+    for (i in seq_along(csv_paths)){
       csv_data <- utils::read.csv(
         file.path(
           envrmt$path_tabular,
           paste0(csv_paths[[i]])),
         sep = ","
       )
-      cn_data <- colnames(csv_data)
-      number_of_cn <- length(cn_data)
 
-      csv_data$daymonth <- strftime(csv_data[,2], format = "%m-%d")
-      csv_data$year <- strftime(csv_data[,2], format = "%Y")
-      csv_data$month <- strftime(csv_data[,2], format = "%m")
-      csv_data$day <- strftime(csv_data[,2], format = "%d")
+      if (nrow(csv_data) > 0){
+        cn_data <- colnames(csv_data)
+        number_of_cn <- length(cn_data)
 
-      csv_data <- csv_data[,
-                           c(cn_data[1:2],
-                             "daymonth",
-                             "year",
-                             "month",
-                             "day",
-                             cn_data[3:number_of_cn]
-                           )
-      ]
+        csv_data$daymonth <- strftime(csv_data[,2], format = "%m-%d")
+        csv_data$year <- strftime(csv_data[,2], format = "%Y")
+        csv_data$month <- strftime(csv_data[,2], format = "%m")
+        csv_data$day <- strftime(csv_data[,2], format = "%d")
 
-      cn_data <- colnames(csv_data)
-      number_of_cn <- length(cn_data)
+        csv_data <- csv_data[,
+                             c(cn_data[1:2],
+                               "daymonth",
+                               "year",
+                               "month",
+                               "day",
+                               cn_data[3:number_of_cn]
+                             )
+        ]
 
-      for (j in 7:number_of_cn){
-        csv_data <- transform(
-          csv_data,
-          temp_col = stats::ave(
-            csv_data[, j],
-            "daymonth",
-            FUN = function(x) mean(x, na.rm = TRUE)
+        cn_data <- colnames(csv_data)
+        number_of_cn <- length(cn_data)
+
+        for (j in 7:number_of_cn){
+          csv_data <- transform(
+            csv_data,
+            temp_col = stats::ave(
+              csv_data[, j],
+              "daymonth",
+              FUN = function(x) mean(x, na.rm = TRUE)
+            )
           )
-        )
-        csv_data[, j] <- ifelse(
-          is.na(csv_data[, j]),
-          csv_data$temp_col,
-          csv_data[, j]
-        )
-        csv_data$temp_col <- NULL
+          csv_data[, j] <- ifelse(
+            is.na(csv_data[, j]),
+            csv_data$temp_col,
+            csv_data[, j]
+          )
+          csv_data$temp_col <- NULL
+        }
+
+        csv_data <- tidyr::drop_na(csv_data)
+        csv_data$daymonth <- NULL
       }
 
-      csv_data <- tidyr::drop_na(csv_data)
-      csv_data$daymonth <- NULL
+      if (nrow(csv_data) == 0){
+        warning(
+          paste0(
+            "Skipping ",
+            csv_paths[[i]],
+            ": no non-NA observations remain after removing NAs."
+          )
+        )
+        next
+      }
 
       utils::write.csv(
         csv_data,
@@ -115,11 +126,12 @@ prep.csv <- function(envrmt = .GlobalEnv$envrmt,
         ),
         row.names = FALSE
       )
+      processed_csvs <- processed_csvs + 1
     }
     message(
       paste0(
         "Removed NAs from ",
-        number_of_csvs,
+        processed_csvs,
         " stations"
       )
     )
